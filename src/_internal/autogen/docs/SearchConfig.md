@@ -6,6 +6,7 @@
 
 Name | Type
 ------------ | -------------
+`decay` | [DecayConfig](DecayConfig.md)
 `enableAutoSelect` | boolean
 `entityExtraction` | [EntityExtractionConfig](EntityExtractionConfig.md)
 `graphOptions` | [GraphSearchOptions](GraphSearchOptions.md)
@@ -13,8 +14,6 @@ Name | Type
 `methodWeights` | [MethodWeights](MethodWeights.md)
 `reranker` | [RerankerOptions](RerankerOptions.md)
 `sourceWeights` | [SourceWeightsConfig](SourceWeightsConfig.md)
-`temporalDecay` | [TemporalDecayConfig](TemporalDecayConfig.md)
-`temporalFilter` | [TemporalFilter](TemporalFilter.md)
 `topN` | number
 `version` | number
 
@@ -25,6 +24,7 @@ import type { SearchConfig } from ''
 
 // TODO: Update the object below with actual values
 const example = {
+  "decay": null,
   "enableAutoSelect": null,
   "entityExtraction": null,
   "graphOptions": null,
@@ -32,8 +32,6 @@ const example = {
   "methodWeights": null,
   "reranker": null,
   "sourceWeights": null,
-  "temporalDecay": null,
-  "temporalFilter": null,
   "topN": null,
   "version": null,
 } satisfies SearchConfig

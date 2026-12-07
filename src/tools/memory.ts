@@ -1,5 +1,5 @@
 import { SmriteaClient, SmriteaError, SmriteaTooManyRequestsError, SmriteaUnauthorizedError, SmriteaPaymentRequiredError, SmriteaBadRequestError, SmriteaNotFoundError } from 'smritea-sdk';
-import type { Memory, SearchResult } from 'smritea-sdk';
+import type { Decay, Memory, SearchResult } from 'smritea-sdk';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import type { AddMemoryInput, SearchMemoriesInput, GetMemoryInput, DeleteMemoryInput } from '../types.js';
 import type { ResolvedConfig } from '../config.js';
@@ -86,19 +86,94 @@ export function formatError(err: unknown): string {
   return String(err);
 }
 
+/** The decay fields of the add_memory input, as the handler reads them. */
+type DecayInput = Pick<
+  AddMemoryInput,
+  'decay_function' | 'decay_rate_per_day' | 'decay_zero_after_days' | 'decay_scale_days'
+>;
+
+const DECAY_PARAMETERS = ['decay_rate_per_day', 'decay_zero_after_days', 'decay_scale_days'] as const;
+type DecayParameterName = (typeof DECAY_PARAMETERS)[number];
+
+/** The one parameter that each decay function takes. The "none" function takes no parameter. */
+const OWN_DECAY_PARAMETER: Record<Exclude<NonNullable<DecayInput['decay_function']>, 'none'>, DecayParameterName> = {
+  exponential: 'decay_rate_per_day',
+  linear: 'decay_zero_after_days',
+  gaussian: 'decay_scale_days',
+};
+
+/**
+ * Builds the SDK Decay from the flat add_memory inputs. Returns undefined when no decay function is
+ * given, or when the function's own parameter is missing; findDecayError rejects that case first.
+ */
+export function buildDecay(input: DecayInput): Decay | undefined {
+  const decayFunction = blank(input.decay_function);
+  switch (decayFunction) {
+    case undefined:
+      return undefined;
+    case 'none':
+      return { function: 'none' };
+    case 'exponential': {
+      const ratePerDay = blank(input.decay_rate_per_day);
+      return ratePerDay === undefined ? undefined : { function: 'exponential', ratePerDay };
+    }
+    case 'linear': {
+      const zeroAfterDays = blank(input.decay_zero_after_days);
+      return zeroAfterDays === undefined ? undefined : { function: 'linear', zeroAfterDays };
+    }
+    case 'gaussian': {
+      const scaleDays = blank(input.decay_scale_days);
+      return scaleDays === undefined ? undefined : { function: 'gaussian', scaleDays };
+    }
+  }
+}
+
+/**
+ * Checks that exactly the parameter belonging to the decay function is set, and that it is greater
+ * than 0. Returns a message for the first violation, or undefined when the combination is valid.
+ */
+export function findDecayError(input: DecayInput): string | undefined {
+  const decayFunction = blank(input.decay_function);
+  const setParameters = DECAY_PARAMETERS.filter((name) => blank(input[name]) !== undefined);
+  if (decayFunction === undefined) {
+    return setParameters.length === 0 ? undefined : `${setParameters.join(', ')} requires decay_function`;
+  }
+  if (decayFunction === 'none') {
+    return setParameters.length === 0
+      ? undefined
+      : `decay_function "none" takes no parameter; remove ${setParameters.join(', ')}`;
+  }
+  const ownParameter = OWN_DECAY_PARAMETER[decayFunction];
+  const foreignParameters = setParameters.filter((name) => name !== ownParameter);
+  if (foreignParameters.length > 0) {
+    return `decay_function "${decayFunction}" takes only ${ownParameter}; remove ${foreignParameters.join(', ')}`;
+  }
+  const value = blank(input[ownParameter]);
+  if (value === undefined) {
+    return `decay_function "${decayFunction}" requires ${ownParameter}`;
+  }
+  if (!Number.isFinite(value) || value <= 0) {
+    return `${ownParameter} must be greater than 0`;
+  }
+  return undefined;
+}
+
 export async function handleAddMemory(
   client: SmriteaClient,
   input: AddMemoryInput,
   config: ResolvedConfig,
 ): Promise<CallToolResult> {
+  const decayError = findDecayError(input);
+  if (decayError !== undefined) {
+    return { isError: true, content: [{ type: 'text', text: `Invalid request: ${decayError}` }] };
+  }
   try {
     const actorId = resolveActorId(input.actor_id, input.actor_name, config);
     const actorType = blank(input.actor_type) ?? (actorId !== undefined ? 'user' : undefined);
     const actorName = blank(input.actor_name) ?? config.actorName;
     const projectName = config.projectName;
     const importance = blank(input.importance);
-    const decayFactor = blank(input.decay_factor);
-    const decayFunction = blank(input.decay_function);
+    const decay = buildDecay(input);
     const inputMetadata = blank(input.metadata);
     const result = await client.add(input.content, {
       scope: {
@@ -110,10 +185,7 @@ export async function handleAddMemory(
       },
       metadata: projectName !== undefined && projectName.trim().length > 0 ? { ...inputMetadata, project_name: projectName } : inputMetadata,
       eventOccurredAt: blank(input.event_occurred_at),
-      relativeStanding:
-        importance !== undefined || decayFactor !== undefined || decayFunction !== undefined
-          ? { importance, decayFactor, decayFunction }
-          : undefined,
+      relativeStanding: importance !== undefined || decay !== undefined ? { importance, decay } : undefined,
     });
     return {
       content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],

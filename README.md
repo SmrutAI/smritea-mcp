@@ -198,10 +198,24 @@ Add a new memory to the active smritea app.
 | `conversation_id` | string | No | Scope this memory to a conversation |
 | `source_type` | string | No | Origin: `conversation`, `document`, or `api` |
 | `metadata` | object | No | Optional key-value metadata |
-| `event_occurred_at` | string | No | ISO-8601 event time used for temporal resolution |
+| `event_occurred_at` | string | No | Instant when the content occurred, as RFC 3339 in UTC with suffix `Z` and whole seconds (e.g. `2026-06-01T00:00:00Z`). A fraction of a second is truncated; any other form returns `INVALID_INSTANT`. |
 | `importance` | number | No | Memory importance from `0.0` to `1.0` |
-| `decay_factor` | number | No | Time-decay strength |
-| `decay_function` | string | No | Decay curve: `exponential`, `gaussian`, `linear` |
+| `decay_function` | string | No | Temporal decay: `none`, `exponential`, `linear`, or `gaussian`. Omit to use the app decay. |
+| `decay_rate_per_day` | number | Only with `exponential` | Must be greater than `0`. The weight is e^(-rate × age in days). |
+| `decay_zero_after_days` | number | Only with `linear` | Must be greater than `0`. The weight reaches `0` at this age in days. |
+| `decay_scale_days` | number | Only with `gaussian` | Must be greater than `0`. The weight is about `0.37` at this age in days. |
+
+**Decay parameters.** Each decay function takes exactly one parameter, and the parameter must be set
+when its function is set. `none` takes no parameter. A parameter that belongs to another function, a
+parameter with no `decay_function`, or a value that is not greater than `0` is rejected with an
+`Invalid request` error, and no memory is stored.
+
+| `decay_function` | Parameter it takes |
+|------------------|--------------------|
+| `none` | none |
+| `exponential` | `decay_rate_per_day` |
+| `linear` | `decay_zero_after_days` |
+| `gaussian` | `decay_scale_days` |
 
 **Example**
 
@@ -235,9 +249,9 @@ filter by `scope.actor_id`, but this tool does not expose that; it only sends `c
 | `graph_depth` | number | No | Graph traversal depth (`1`-`5`). Omit to use the system default. |
 | `conversation_id` | string | No | Filter to a specific conversation. |
 | `source_type` | string | No | Filter by origin: `conversation`, `document`, or `api`. |
-| `from_time` | string | No | ISO-8601 — start of a time range: memories whose validity period overlaps [from_time, ∞). Can be used alone (open-ended). Cannot be combined with `valid_at`. |
-| `to_time` | string | No | ISO-8601 — end of a time range (inclusive): memories whose validity period overlaps (−∞, to_time]. Can be used alone (open-ended). Cannot be combined with `valid_at`. |
-| `valid_at` | string | No | ISO-8601 — return memories valid at exactly this moment. Cannot be combined with `from_time` or `to_time`. |
+| `from_time` | string | No | Instant (RFC 3339, UTC, suffix `Z`, whole seconds, e.g. `2024-01-01T00:00:00Z`) starting a Time filter: memories whose Validity window overlaps [from_time, ∞). Can be used alone (open-ended). Cannot be combined with `valid_at`. A fraction of a second is truncated; any other form returns `INVALID_INSTANT`. |
+| `to_time` | string | No | Instant (same form as `from_time`) ending a Time filter (inclusive): memories whose Validity window overlaps (−∞, to_time]. Can be used alone (open-ended). Cannot be combined with `valid_at`. A fraction of a second is truncated; any other form returns `INVALID_INSTANT`. |
+| `valid_at` | string | No | Instant (same form as `from_time`) used as the Reference time: returns memories whose Validity window covers this Instant. Cannot be combined with `from_time` or `to_time`. A fraction of a second is truncated; any other form returns `INVALID_INSTANT`. |
 | `metadata_filter` | object | No | MongoDB-style operator DSL to filter by memory metadata (e.g. `{"level": {"$gte": 4}}`). |
 
 **Example**

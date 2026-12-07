@@ -38,7 +38,8 @@ export interface RerankerOptions {
      */
     rrfK?: number;
     /**
-     * Type specifies the reranker algorithm: rrf, rrf_temporal, mmr, temporal, node_distance, cross_encoder.
+     * Type specifies the reranker algorithm: rrf, rrf_temporal, mmr, temporal, node_distance, cross_encoder,
+     * cross_encoder_temporal.
      * The tag default (cross_encoder) applies when a stored config has no type; new apps are written with
      * the system value services.search.reranker_type.
      * @type {RerankerOptionsTypeEnum}
@@ -57,7 +58,8 @@ export const RerankerOptionsTypeEnum = {
     Mmr: 'mmr',
     Temporal: 'temporal',
     NodeDistance: 'node_distance',
-    CrossEncoder: 'cross_encoder'
+    CrossEncoder: 'cross_encoder',
+    CrossEncoderTemporal: 'cross_encoder_temporal'
 } as const;
 export type RerankerOptionsTypeEnum = typeof RerankerOptionsTypeEnum[keyof typeof RerankerOptionsTypeEnum];
 

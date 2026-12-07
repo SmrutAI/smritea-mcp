@@ -1,26 +1,28 @@
 
-# TemporalDecayConfig
+# DecayConfig
 
 
 ## Properties
 
 Name | Type
 ------------ | -------------
-`enabled` | boolean
-`lambda` | number
-`maxAgeDays` | number
+`_function` | string
+`ratePerDay` | number
+`scaleDays` | number
+`zeroAfterDays` | number
 
 ## Example
 
 ```typescript
-import type { TemporalDecayConfig } from ''
+import type { DecayConfig } from ''
 
 // TODO: Update the object below with actual values
 const example = {
-  "enabled": null,
-  "lambda": null,
-  "maxAgeDays": null,
-} satisfies TemporalDecayConfig
+  "_function": null,
+  "ratePerDay": null,
+  "scaleDays": null,
+  "zeroAfterDays": null,
+} satisfies DecayConfig
 
 console.log(example)
 
@@ -29,7 +31,7 @@ const exampleJSON: string = JSON.stringify(example)
 console.log(exampleJSON)
 
 // Parse the JSON string back to an object
-const exampleParsed = JSON.parse(exampleJSON) as TemporalDecayConfig
+const exampleParsed = JSON.parse(exampleJSON) as DecayConfig
 console.log(exampleParsed)
 ```
 

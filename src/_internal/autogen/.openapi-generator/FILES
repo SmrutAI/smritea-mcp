@@ -17,6 +17,7 @@ docs/CreateAPIKeyRequest.md
 docs/CreateAPIKeyResponse.md
 docs/DashboardApi.md
 docs/DataPlaneAppResponse.md
+docs/DecayConfig.md
 docs/DirectiveConfig.md
 docs/EntityDef.md
 docs/EntityExtractionConfig.md
@@ -33,8 +34,6 @@ docs/RerankerOptions.md
 docs/SearchConfig.md
 docs/SourceWeightsConfig.md
 docs/TagSchemaDef.md
-docs/TemporalDecayConfig.md
-docs/TemporalFilter.md
 index.ts
 models/APIError.ts
 models/APIKeyDetails.ts
@@ -48,6 +47,7 @@ models/CLITokenResponse.ts
 models/CreateAPIKeyRequest.ts
 models/CreateAPIKeyResponse.ts
 models/DataPlaneAppResponse.ts
+models/DecayConfig.ts
 models/DirectiveConfig.ts
 models/EntityDef.ts
 models/EntityExtractionConfig.ts
@@ -63,7 +63,5 @@ models/RerankerOptions.ts
 models/SearchConfig.ts
 models/SourceWeightsConfig.ts
 models/TagSchemaDef.ts
-models/TemporalDecayConfig.ts
-models/TemporalFilter.ts
 models/index.ts
 runtime.ts

@@ -13,20 +13,13 @@
  */
 
 import { mapValues } from '../runtime';
-import type { TemporalFilter } from './TemporalFilter';
+import type { DecayConfig } from './DecayConfig';
 import {
-    TemporalFilterFromJSON,
-    TemporalFilterFromJSONTyped,
-    TemporalFilterToJSON,
-    TemporalFilterToJSONTyped,
-} from './TemporalFilter';
-import type { TemporalDecayConfig } from './TemporalDecayConfig';
-import {
-    TemporalDecayConfigFromJSON,
-    TemporalDecayConfigFromJSONTyped,
-    TemporalDecayConfigToJSON,
-    TemporalDecayConfigToJSONTyped,
-} from './TemporalDecayConfig';
+    DecayConfigFromJSON,
+    DecayConfigFromJSONTyped,
+    DecayConfigToJSON,
+    DecayConfigToJSONTyped,
+} from './DecayConfig';
 import type { SourceWeightsConfig } from './SourceWeightsConfig';
 import {
     SourceWeightsConfigFromJSON,
@@ -69,6 +62,13 @@ import {
  * @interface SearchConfig
  */
 export interface SearchConfig {
+    /**
+     * Decay configures time-based score decay (optional). Absent = use the system default
+     * (services.memory.relative_standing). This affects scoring, not filtering. Older memories get lower scores.
+     * @type {DecayConfig}
+     * @memberof SearchConfig
+     */
+    decay?: DecayConfig;
     /**
      * EnableAutoSelect enables automatic method selection based on query analysis.
      * @type {boolean}
@@ -115,21 +115,6 @@ export interface SearchConfig {
      */
     sourceWeights?: SourceWeightsConfig;
     /**
-     * TemporalDecay configures time-based score decay (optional).
-     * This affects scoring, not filtering. Older memories get lower scores.
-     * @type {TemporalDecayConfig}
-     * @memberof SearchConfig
-     */
-    temporalDecay?: TemporalDecayConfig;
-    /**
-     * TemporalFilter configures time-based filtering (optional).
-     * This excludes memories outside the specified time bounds.
-     * Different from TemporalDecay which only affects scores.
-     * @type {TemporalFilter}
-     * @memberof SearchConfig
-     */
-    temporalFilter?: TemporalFilter;
-    /**
      * TopN is the result count (also the reranker count). Absent or 0 = services.search.top_n (10); must be <= services.search.top_n_max
      * (checked in AppService.CreateApp/UpdateApp and ResolveEffectiveSearchConfig, because the bound is runtime config).
      * @type {number}
@@ -174,6 +159,7 @@ export function SearchConfigFromJSONTyped(json: any, ignoreDiscriminator: boolea
     }
     return {
         
+        'decay': json['decay'] == null ? undefined : DecayConfigFromJSON(json['decay']),
         'enableAutoSelect': json['enable_auto_select'] == null ? undefined : json['enable_auto_select'],
         'entityExtraction': json['entity_extraction'] == null ? undefined : EntityExtractionConfigFromJSON(json['entity_extraction']),
         'graphOptions': json['graph_options'] == null ? undefined : GraphSearchOptionsFromJSON(json['graph_options']),
@@ -181,8 +167,6 @@ export function SearchConfigFromJSONTyped(json: any, ignoreDiscriminator: boolea
         'methodWeights': json['method_weights'] == null ? undefined : MethodWeightsFromJSON(json['method_weights']),
         'reranker': json['reranker'] == null ? undefined : RerankerOptionsFromJSON(json['reranker']),
         'sourceWeights': json['source_weights'] == null ? undefined : SourceWeightsConfigFromJSON(json['source_weights']),
-        'temporalDecay': json['temporal_decay'] == null ? undefined : TemporalDecayConfigFromJSON(json['temporal_decay']),
-        'temporalFilter': json['temporal_filter'] == null ? undefined : TemporalFilterFromJSON(json['temporal_filter']),
         'topN': json['top_n'] == null ? undefined : json['top_n'],
         'version': json['version'] == null ? undefined : json['version'],
     };
@@ -199,6 +183,7 @@ export function SearchConfigToJSONTyped(value?: SearchConfig | null, ignoreDiscr
 
     return {
         
+        'decay': DecayConfigToJSON(value['decay']),
         'enable_auto_select': value['enableAutoSelect'],
         'entity_extraction': EntityExtractionConfigToJSON(value['entityExtraction']),
         'graph_options': GraphSearchOptionsToJSON(value['graphOptions']),
@@ -206,8 +191,6 @@ export function SearchConfigToJSONTyped(value?: SearchConfig | null, ignoreDiscr
         'method_weights': MethodWeightsToJSON(value['methodWeights']),
         'reranker': RerankerOptionsToJSON(value['reranker']),
         'source_weights': SourceWeightsConfigToJSON(value['sourceWeights']),
-        'temporal_decay': TemporalDecayConfigToJSON(value['temporalDecay']),
-        'temporal_filter': TemporalFilterToJSON(value['temporalFilter']),
         'top_n': value['topN'],
         'version': value['version'],
     };

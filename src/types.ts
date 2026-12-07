@@ -18,7 +18,7 @@ export const AddMemoryInput = z.object({
     .string()
     .nullish()
     .describe(
-      'ISO-8601 datetime — when this content was created or occurred. Used by the extraction LLM to resolve relative temporal expressions like "last year" or "yesterday". Defaults to current time if omitted.',
+      'Instant when this content was created or occurred, as RFC 3339 in UTC with suffix Z and whole seconds (example: "2026-06-01T00:00:00Z"). A fraction of a second is truncated; any other form returns INVALID_INSTANT. Used by the extraction LLM to resolve relative expressions like "last year" or "yesterday". Defaults to the current time if omitted.',
     ),
   importance: z
     .number()
@@ -26,17 +26,33 @@ export const AddMemoryInput = z.object({
     .max(1)
     .nullish()
     .describe('How important is this memory (0.0-1.0). Higher = ranks higher in search. Default: 1.0.'),
-  decay_factor: z
-    .number()
-    .min(0)
+  decay_function: z
+    .enum(['none', 'exponential', 'linear', 'gaussian'])
     .nullish()
     .describe(
-      'Rate of relevance decay over time (>=0). 0 = no decay (memory score is pinned permanently). 0.2 = light decay (default). 1.0 = standard. 3.0+ = aggressive.',
+      'Temporal decay of this memory: "none", "exponential", "linear", or "gaussian". Omit to use the app decay. Each function takes exactly one parameter: "exponential" takes decay_rate_per_day, "linear" takes decay_zero_after_days, "gaussian" takes decay_scale_days, and "none" takes no parameter.',
     ),
-  decay_function: z
-    .enum(['exponential', 'gaussian', 'linear'])
+  decay_rate_per_day: z
+    .number()
+    .positive()
     .nullish()
-    .describe('Decay curve shape: "exponential", "gaussian", or "linear". Default: "exponential".'),
+    .describe(
+      'Only with decay_function "exponential"; required there and rejected otherwise. Must be greater than 0. The weight is e^(-rate x age in days), so a bigger rate decays faster.',
+    ),
+  decay_zero_after_days: z
+    .number()
+    .positive()
+    .nullish()
+    .describe(
+      'Only with decay_function "linear"; required there and rejected otherwise. Must be greater than 0. The weight reaches 0 at this age in days.',
+    ),
+  decay_scale_days: z
+    .number()
+    .positive()
+    .nullish()
+    .describe(
+      'Only with decay_function "gaussian"; required there and rejected otherwise. Must be greater than 0. The weight is about 0.37 at this age in days.',
+    ),
 });
 export type AddMemoryInput = z.infer<typeof AddMemoryInput>;
 
@@ -79,15 +95,15 @@ export const SearchMemoriesInput = z.object({
   from_time: z
     .string()
     .nullish()
-    .describe('ISO-8601 datetime — start of a time range: memories whose validity period overlaps [from_time, infinity). Can be used alone (open-ended). Cannot be combined with valid_at (e.g. "2024-01-01T00:00:00Z")'),
+    .describe('Instant (RFC 3339, UTC, suffix Z, whole seconds, example "2024-01-01T00:00:00Z") starting a Time filter: returns memories whose Validity window overlaps [from_time, infinity). Can be used alone (open-ended). Cannot be combined with valid_at. A fraction of a second is truncated; any other form returns INVALID_INSTANT.'),
   to_time: z
     .string()
     .nullish()
-    .describe('ISO-8601 datetime — end of a time range (inclusive): memories whose validity period overlaps (-infinity, to_time]. Can be used alone (open-ended). Cannot be combined with valid_at (e.g. "2024-12-31T23:59:59Z")'),
+    .describe('Instant (same form as from_time, example "2024-12-31T23:59:59Z") ending a Time filter (inclusive): returns memories whose Validity window overlaps (-infinity, to_time]. Can be used alone (open-ended). Cannot be combined with valid_at. A fraction of a second is truncated; any other form returns INVALID_INSTANT.'),
   valid_at: z
     .string()
     .nullish()
-    .describe('ISO-8601 datetime — return memories valid at exactly this moment. Cannot be combined with from_time or to_time.'),
+    .describe('Instant (same form as from_time, example "2024-06-01T12:00:00Z") used as the Reference time: returns memories whose Validity window covers this Instant. Cannot be combined with from_time or to_time. A fraction of a second is truncated; any other form returns INVALID_INSTANT.'),
   metadata_filter: z
     .record(z.unknown())
     .nullish()
