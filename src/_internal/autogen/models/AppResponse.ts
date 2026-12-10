@@ -56,7 +56,8 @@ import {
  */
 export interface AppResponse {
     /**
-     * CreatedAt is the creation timestamp
+     * CreatedAt is the creation time.
+     * Canonical Instant millis text, UTC, suffix Z, three fraction digits.
      * @type {string}
      * @memberof AppResponse
      */
@@ -119,7 +120,8 @@ export interface AppResponse {
      */
     status?: AppStatus;
     /**
-     * UpdatedAt is the last update timestamp
+     * UpdatedAt is the last update time.
+     * Canonical Instant millis text, UTC, suffix Z, three fraction digits.
      * @type {string}
      * @memberof AppResponse
      */

@@ -25,7 +25,7 @@ import type { AppResponse } from ''
 
 // TODO: Update the object below with actual values
 const example = {
-  "createdAt": null,
+  "createdAt": 2026-06-01T00:00:00.000Z,
   "description": null,
   "directiveConfig": null,
   "extractionConfig": null,
@@ -35,7 +35,7 @@ const example = {
   "name": null,
   "searchConfig": null,
   "status": null,
-  "updatedAt": null,
+  "updatedAt": 2026-06-01T00:00:00.000Z,
 } satisfies AppResponse
 
 console.log(example)
