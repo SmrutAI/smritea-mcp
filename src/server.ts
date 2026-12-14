@@ -136,7 +136,7 @@ export function createMcpServer(): McpServer {
     ' identity and never filters by actor. Results are scoped only to the selected app plus any' +
     ' filters you explicitly pass. actor_id/actor_name set speaker_actor_id (who is asking, for' +
     ' pronoun resolution only) — NOT a filter. To restrict which memories are searched, use' +
-    ' conversation_id, participant_ids, source_type, or metadata_filter.';
+    ' document_id, source_type, or metadata_filter.';
 
   server.tool(
     'add_memory',

@@ -20,13 +20,15 @@ import type { ResolvedConfig } from '../src/config.js';
 import { AddMemoryInput, SearchMemoriesInput } from '../src/types.js';
 import { handleAddMemory, handleSearchMemories } from '../src/tools/memory.js';
 
-type AddArgs = Parameters<SmriteaClient['add']>;
+type AddArgs = Parameters<SmriteaClient['addConversation']>;
 type SearchArgs = Parameters<SmriteaClient['search']>;
 
 function makeConfig(): ResolvedConfig {
   return {
     memoryBaseUrl: 'https://api-us.smritea.ai',
     studioBaseUrl: 'https://api.smritea.ai',
+    firstPersonEmail: 'alice@example.com',
+    actorName: 'Alice',
   };
 }
 
@@ -34,11 +36,11 @@ function addInput(extra: Partial<AddMemoryInput>): AddMemoryInput {
   return { content: 'memory', ...extra };
 }
 
-let mockClient: { add: ReturnType<typeof vi.fn>; search: ReturnType<typeof vi.fn> };
+let mockClient: { addConversation: ReturnType<typeof vi.fn>; search: ReturnType<typeof vi.fn> };
 let client: SmriteaClient;
 
 beforeEach(() => {
-  mockClient = { add: vi.fn(), search: vi.fn() };
+  mockClient = { addConversation: vi.fn(), search: vi.fn() };
   client = mockClient as unknown as SmriteaClient;
 });
 
@@ -66,11 +68,11 @@ describe('handleAddMemory decay mapping', () => {
   ];
 
   it.each(decayCases)('maps decay_function $name to the SDK decay', async ({ input, want }) => {
-    mockClient.add.mockResolvedValue({});
+    mockClient.addConversation.mockResolvedValue({});
 
     await handleAddMemory(client, addInput(input), makeConfig());
 
-    const [, opts] = mockClient.add.mock.calls[0] as AddArgs;
+    const [, opts] = mockClient.addConversation.mock.calls[0] as AddArgs;
     expect(opts.relativeStanding).toEqual({ decay: want });
   });
 });
@@ -90,11 +92,11 @@ describe('handleAddMemory relativeStanding', () => {
   ];
 
   it.each(standingCases)('$name', async ({ input, want }) => {
-    mockClient.add.mockResolvedValue({});
+    mockClient.addConversation.mockResolvedValue({});
 
     await handleAddMemory(client, addInput(input), makeConfig());
 
-    const [, opts] = mockClient.add.mock.calls[0] as AddArgs;
+    const [, opts] = mockClient.addConversation.mock.calls[0] as AddArgs;
     expect(opts.relativeStanding).toEqual(want);
   });
 });
@@ -141,7 +143,7 @@ describe('handleAddMemory invalid decay combinations', () => {
 
     expect(result.isError).toBe(true);
     expect(result.content[0].text).toContain(fragment);
-    expect(mockClient.add).not.toHaveBeenCalled();
+    expect(mockClient.addConversation).not.toHaveBeenCalled();
   });
 });
 
@@ -157,13 +159,14 @@ describe('time fields are forwarded unchanged', () => {
     },
   ];
 
-  it.each(addTimeCases)('add forwards $name', async ({ input, want }) => {
-    mockClient.add.mockResolvedValue({});
+  it.each(addTimeCases)('add forwards $name on the message', async ({ input, want }) => {
+    mockClient.addConversation.mockResolvedValue({});
 
     await handleAddMemory(client, addInput(input), makeConfig());
 
-    const [, opts] = mockClient.add.mock.calls[0] as AddArgs;
-    expect(opts).toMatchObject(want);
+    const [messages] = mockClient.addConversation.mock.calls[0] as AddArgs;
+    expect(messages).toHaveLength(1);
+    expect(messages[0]).toMatchObject(want);
   });
 
   const searchTimeCases: { name: string; input: Partial<SearchMemoriesInput>; want: Record<string, string> }[] = [

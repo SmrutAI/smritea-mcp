@@ -8,11 +8,10 @@ export const AddMemoryInput = z.object({
     .nullish()
     .describe('Optional. Defaults to "user". Set "agent" or "system" only for a non-human actor.'),
   actor_name: z.string().max(255).nullish().describe('Display name of the actor. For a non-user actor (e.g. "Harry Potter"), set this — actor_id is derived from it. Omit for the user (defaults to your configured name). Max 255 chars.'),
-  conversation_id: z.string().nullish().describe('Conversation ID to scope this memory to (UUID)'),
-  source_type: z
-    .enum(['conversation', 'document', 'api'])
+  document_identifier: z
+    .string()
     .nullish()
-    .describe('Origin of the memory: "conversation", "document", or "api". Defaults to "api" when omitted.'),
+    .describe('Optional caller-chosen identifier for the document this memory belongs to. null or empty string are treated as omitted.'),
   metadata: z.record(z.string(), z.unknown()).nullish().describe('Optional key-value metadata'),
   event_occurred_at: z
     .string()
@@ -59,21 +58,11 @@ export type AddMemoryInput = z.infer<typeof AddMemoryInput>;
 export const SearchMemoriesInput = z.object({
   query: z.string().min(1).describe('Natural language search query'),
   actor_id: z.string().nullish().describe('Identity of WHO is asking (speaker_actor_id) — used only for pronoun resolution and audit, NEVER to filter results. It does NOT restrict search to that actor. Omit to search with no requester identity (results are scoped only by the selected app plus any filters you pass); it does NOT default to your configured identity. null or empty are treated as omitted; not a UUID.'),
-  actor_type: z
-    .enum(['user', 'agent', 'system'])
-    .nullish()
-    .describe('Optional. Ignored by search (search does not filter by actor). Kept for parity with add().'),
   actor_name: z
     .string()
     .max(255)
     .nullish()
-    .describe('Display name of the requester, used to derive speaker_actor_id (same slug as add) for pronoun resolution — NOT a filter. Setting it does NOT restrict results to that person. To restrict which memories are searched, use conversation_id or participant_ids. Max 255 chars.'),
-  participant_ids: z
-    .array(z.string())
-    .nullish()
-    .describe(
-      'Search across conversations where ALL listed actors participated (AND semantics). One ID selects every conversation that actor took part in. Duplicate IDs are ignored; null or an empty list means no participant filter. Cannot be combined with conversation_id: the server rejects a search that sets both.',
-    ),
+    .describe('Display name of the requester, used to derive speaker_actor_id (a lowercase hyphenated slug, e.g. "harry-potter") for pronoun resolution — NOT a filter. Setting it does NOT restrict results to that person. To restrict which memories are searched, use document_id or source_type. Max 255 chars.'),
   limit: z
     .number()
     .int()
@@ -87,11 +76,11 @@ export const SearchMemoriesInput = z.object({
     .max(5)
     .nullish()
     .describe('Graph traversal depth (1-5). Omit to use the system default.'),
-  conversation_id: z.string().nullish().describe('Filter to a specific conversation'),
+  document_id: z.string().nullish().describe('Restrict the search to the memories of one document (the document_id of a saved document).'),
   source_type: z
     .enum(['conversation', 'document', 'api'])
     .nullish()
-    .describe('Filter by origin of the memory: "conversation", "document", or "api".'),
+    .describe('Filter by how the memories were created: "conversation", "document", or "api".'),
   from_time: z
     .string()
     .nullish()

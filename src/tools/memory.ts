@@ -169,22 +169,28 @@ export async function handleAddMemory(
   }
   try {
     const actorId = resolveActorId(input.actor_id, input.actor_name, config);
-    const actorType = blank(input.actor_type) ?? (actorId !== undefined ? 'user' : undefined);
+    if (actorId === undefined) {
+      return {
+        isError: true,
+        content: [{ type: 'text', text: 'Identity is not configured. Run `smritea-mcp login`, or pass actor_id or actor_name.' }],
+      };
+    }
+    const actorType = blank(input.actor_type) ?? 'user';
     const actorName = blank(input.actor_name) ?? config.actorName;
     const projectName = config.projectName;
     const importance = blank(input.importance);
     const decay = buildDecay(input);
     const inputMetadata = blank(input.metadata);
-    const result = await client.add(input.content, {
-      scope: {
-        actorId,
-        actorType,
-        actorName,
-        conversationId: blank(input.conversation_id),
-        sourceType: blank(input.source_type),
-      },
-      metadata: projectName !== undefined && projectName.trim().length > 0 ? { ...inputMetadata, project_name: projectName } : inputMetadata,
+    // The tool saves one conversation message, so the actor fields live on the message.
+    const result = await client.addConversation([{
+      actorId,
+      actorType,
+      actorName,
+      content: input.content,
       eventOccurredAt: blank(input.event_occurred_at),
+    }], {
+      documentIdentifier: blank(input.document_identifier),
+      metadata: projectName !== undefined && projectName.trim().length > 0 ? { ...inputMetadata, project_name: projectName } : inputMetadata,
       relativeStanding: importance !== undefined || decay !== undefined ? { importance, decay } : undefined,
     });
     return {
@@ -205,16 +211,15 @@ export async function handleSearchMemories(
     //  - speakerActorId: identity of who is asking (pronoun resolution / audit),
     //    NEVER a filter, and set ONLY when the caller passes actor_id/actor_name.
     //    It does not default to the configured user.
+    //  - scope carries only the document filters (documentId, sourceType).
     //  - No project_name is injected into metadata_filter; the caller's
-    //    metadata_filter is sent verbatim. Actor-based filtering belongs to
-    //    add() (creation), never to search().
+    //    metadata_filter is sent verbatim.
     const speakerActorId = resolveSpeakerActorId(input.actor_id, input.actor_name);
     const results = await client.search(input.query, {
       speakerActorId,
       scope: {
-        conversationId: blank(input.conversation_id),
+        documentId: blank(input.document_id),
         sourceType: blank(input.source_type),
-        participantIds: blank(input.participant_ids),
       },
       limit: blank(input.limit),
       graphDepth: blank(input.graph_depth),

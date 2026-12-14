@@ -49,7 +49,7 @@ vi.mock('smritea-sdk', () => {
 
 import { SmriteaError, SmriteaUnauthorizedError, SmriteaPaymentRequiredError, SmriteaTooManyRequestsError } from 'smritea-sdk';
 import type { ResolvedConfig } from '../src/config.js';
-import { SearchMemoriesInput } from '../src/types.js';
+import { AddMemoryInput, SearchMemoriesInput } from '../src/types.js';
 import {
   formatError,
   handleAddMemory,
@@ -112,20 +112,22 @@ describe('formatError', () => {
 // handleAddMemory
 // ---------------------------------------------------------------------------
 describe('handleAddMemory', () => {
-  let mockClient: { add: ReturnType<typeof vi.fn> };
+  let mockClient: { addConversation: ReturnType<typeof vi.fn> };
 
   beforeEach(() => {
-    mockClient = { add: vi.fn() };
+    mockClient = { addConversation: vi.fn() };
   });
+
+  const identity: Partial<ResolvedConfig> = { firstPersonEmail: 'alice@example.com', actorName: 'Alice' };
 
   it('returns formatted memory on success', async () => {
     const memoryPayload = { id: 'mem_1', content: 'test memory' };
-    mockClient.add.mockResolvedValue(memoryPayload);
+    mockClient.addConversation.mockResolvedValue(memoryPayload);
 
     const result = await handleAddMemory(
       mockClient as any,
       { content: 'test memory' },
-      makeConfig(),
+      makeConfig(identity),
     );
 
     expect(result.isError).toBeUndefined();
@@ -135,50 +137,194 @@ describe('handleAddMemory', () => {
     expect(parsed.content).toBe('test memory');
   });
 
-  it('uses firstPersonEmail as actorId when input.actor_id is undefined', async () => {
-    mockClient.add.mockResolvedValue({ id: 'mem_2' });
-
-    await handleAddMemory(
-      mockClient as any,
-      { content: 'hello' },
-      makeConfig({ firstPersonEmail: 'alice@example.com', actorName: 'Alice' }),
-    );
-
-    expect(mockClient.add).toHaveBeenCalledWith('hello', expect.objectContaining({
-      scope: expect.objectContaining({
-        actorId: 'alice@example.com',
-        actorType: 'user',
-        actorName: 'Alice',
-      }),
-    }));
+  // Expected message and options of the one client.addConversation call; every key is listed so
+  // toStrictEqual also proves that no other key is sent.
+  const wantMessage = (overrides: Record<string, unknown> = {}): Record<string, unknown> => ({
+    actorId: 'alice@example.com',
+    actorType: 'user',
+    actorName: 'Alice',
+    content: 'hello',
+    eventOccurredAt: undefined,
+    ...overrides,
+  });
+  const wantOptions = (overrides: Record<string, unknown> = {}): Record<string, unknown> => ({
+    documentIdentifier: undefined,
+    metadata: undefined,
+    relativeStanding: undefined,
+    ...overrides,
   });
 
-  it('prefers input.actor_id over firstPersonEmail', async () => {
-    mockClient.add.mockResolvedValue({ id: 'mem_3' });
+  const addCases: {
+    name: string;
+    input: AddMemoryInput;
+    config?: Partial<ResolvedConfig>;
+    message: Record<string, unknown>;
+    options: Record<string, unknown>;
+  }[] = [
+    { name: 'default actor comes from the logged-in config', input: { content: 'hello' }, message: wantMessage(), options: wantOptions() },
+    { name: 'explicit actor_id wins; name still defaults from config', input: { content: 'hello', actor_id: 'bob' }, message: wantMessage({ actorId: 'bob' }), options: wantOptions() },
+    {
+      name: 'actor_name alone is slugified into actor_id and sent as actorName',
+      input: { content: 'hello', actor_name: 'Harry Potter' },
+      message: wantMessage({ actorId: 'harry-potter', actorName: 'Harry Potter' }),
+      options: wantOptions(),
+    },
+    {
+      name: 'actor_name with no usable characters falls back to the config email',
+      input: { content: 'hello', actor_name: '!!!' },
+      message: wantMessage({ actorName: '!!!' }),
+      options: wantOptions(),
+    },
+    { name: 'actor_id wins over actor_name for the id', input: { content: 'hello', actor_id: 'bob', actor_name: 'Harry Potter' }, message: wantMessage({ actorId: 'bob', actorName: 'Harry Potter' }), options: wantOptions() },
+    { name: 'actor_type agent is passed through', input: { content: 'hello', actor_type: 'agent' }, message: wantMessage({ actorType: 'agent' }), options: wantOptions() },
+    { name: 'actor_type system is passed through', input: { content: 'hello', actor_type: 'system' }, message: wantMessage({ actorType: 'system' }), options: wantOptions() },
+    {
+      name: 'null and blank actor fields are treated as omitted',
+      input: { content: 'hello', actor_id: '  ', actor_type: null, actor_name: '' },
+      message: wantMessage(),
+      options: wantOptions(),
+    },
+    {
+      name: 'explicit actor_id with no config name sends no actorName',
+      input: { content: 'hello', actor_id: 'bob' },
+      config: { actorName: undefined },
+      message: wantMessage({ actorId: 'bob', actorName: undefined }),
+      options: wantOptions(),
+    },
+    { name: 'document_identifier is passed as documentIdentifier', input: { content: 'hello', document_identifier: 'notes-2026' }, message: wantMessage(), options: wantOptions({ documentIdentifier: 'notes-2026' }) },
+    { name: 'blank document_identifier is not sent', input: { content: 'hello', document_identifier: '  ' }, message: wantMessage(), options: wantOptions() },
+    { name: 'null document_identifier is not sent', input: { content: 'hello', document_identifier: null }, message: wantMessage(), options: wantOptions() },
+    {
+      name: 'event_occurred_at is passed as the message eventOccurredAt',
+      input: { content: 'hello', event_occurred_at: '2026-05-20T18:05:00Z' },
+      message: wantMessage({ eventOccurredAt: '2026-05-20T18:05:00Z' }),
+      options: wantOptions(),
+    },
+    { name: 'blank event_occurred_at is not sent', input: { content: 'hello', event_occurred_at: ' ' }, message: wantMessage(), options: wantOptions() },
+    { name: 'metadata is passed through', input: { content: 'hello', metadata: { team: 'infra', level: 4 } }, message: wantMessage(), options: wantOptions({ metadata: { team: 'infra', level: 4 } }) },
+    {
+      name: 'project_name from config is merged into metadata',
+      input: { content: 'hello', metadata: { team: 'infra' } },
+      config: { projectName: 'alpha' },
+      message: wantMessage(),
+      options: wantOptions({ metadata: { team: 'infra', project_name: 'alpha' } }),
+    },
+    {
+      name: 'project_name from config is sent when metadata is absent',
+      input: { content: 'hello' },
+      config: { projectName: 'alpha' },
+      message: wantMessage(),
+      options: wantOptions({ metadata: { project_name: 'alpha' } }),
+    },
+    {
+      name: 'blank project_name from config is not sent',
+      input: { content: 'hello' },
+      config: { projectName: '  ' },
+      message: wantMessage(),
+      options: wantOptions(),
+    },
+    { name: 'importance 0 is preserved', input: { content: 'hello', importance: 0 }, message: wantMessage(), options: wantOptions({ relativeStanding: { importance: 0, decay: undefined } }) },
+    {
+      name: 'exponential decay maps decay_rate_per_day to ratePerDay',
+      input: { content: 'hello', importance: 0.5, decay_function: 'exponential', decay_rate_per_day: 0.2 },
+      message: wantMessage(),
+      options: wantOptions({ relativeStanding: { importance: 0.5, decay: { function: 'exponential', ratePerDay: 0.2 } } }),
+    },
+    {
+      name: 'linear decay maps decay_zero_after_days to zeroAfterDays',
+      input: { content: 'hello', decay_function: 'linear', decay_zero_after_days: 30 },
+      message: wantMessage(),
+      options: wantOptions({ relativeStanding: { importance: undefined, decay: { function: 'linear', zeroAfterDays: 30 } } }),
+    },
+    {
+      name: 'gaussian decay maps decay_scale_days to scaleDays',
+      input: { content: 'hello', decay_function: 'gaussian', decay_scale_days: 14 },
+      message: wantMessage(),
+      options: wantOptions({ relativeStanding: { importance: undefined, decay: { function: 'gaussian', scaleDays: 14 } } }),
+    },
+    {
+      name: 'decay none sends the function only',
+      input: { content: 'hello', decay_function: 'none' },
+      message: wantMessage(),
+      options: wantOptions({ relativeStanding: { importance: undefined, decay: { function: 'none' } } }),
+    },
+    { name: 'null importance and null decay send no relativeStanding', input: { content: 'hello', importance: null, decay_function: null }, message: wantMessage(), options: wantOptions() },
+  ];
 
-    await handleAddMemory(
-      mockClient as any,
-      { content: 'hello', actor_id: 'bob' },
-      makeConfig({ firstPersonEmail: 'alice@example.com' }),
-    );
+  it.each(addCases)('calls client.addConversation with one message: $name', async ({ input, config, message, options }) => {
+    mockClient.addConversation.mockResolvedValue({ memories: [] });
 
-    expect(mockClient.add).toHaveBeenCalledWith('hello', expect.objectContaining({
-      scope: expect.objectContaining({
-        actorId: 'bob',
-        actorType: 'user',
-      }),
-    }));
+    const result = await handleAddMemory(mockClient as any, input, makeConfig({ ...identity, ...config }));
+
+    expect(result.isError).toBeUndefined();
+    expect(mockClient.addConversation).toHaveBeenCalledTimes(1);
+    const [messages, opts] = mockClient.addConversation.mock.calls[0];
+    expect(messages).toStrictEqual([message]);
+    expect(opts).toStrictEqual(options);
+  });
+
+  it('returns an error and sends nothing when no identity resolves', async () => {
+    const result = await handleAddMemory(mockClient as any, { content: 'hello' }, makeConfig());
+
+    expect(result.isError).toBe(true);
+    expect(result.content[0].text).toContain('Identity is not configured');
+    expect(mockClient.addConversation).not.toHaveBeenCalled();
+  });
+
+  it('returns the conversation creation result as JSON', async () => {
+    mockClient.addConversation.mockResolvedValue({ memories: [{ id: 'mem_9' }], factsExtracted: 1 });
+
+    const result = await handleAddMemory(mockClient as any, { content: 'hello' }, makeConfig(identity));
+
+    expect(JSON.parse(result.content[0].text)).toEqual({ memories: [{ id: 'mem_9' }], factsExtracted: 1 });
+  });
+
+  const addSchemaCases: { name: string; input: Record<string, unknown>; valid: boolean; absentKeys?: string[] }[] = [
+    { name: 'content only', input: { content: 'x' }, valid: true },
+    { name: 'empty content', input: { content: '' }, valid: false },
+    { name: 'document_identifier and metadata', input: { content: 'x', document_identifier: 'd', metadata: { a: 1 } }, valid: true },
+    {
+      name: 'actor and event time fields are kept',
+      input: { content: 'x', actor_id: 'a', actor_type: 'agent', actor_name: 'A', event_occurred_at: '2026-01-01T00:00:00Z' },
+      valid: true,
+    },
+    { name: 'unknown actor_type', input: { content: 'x', actor_type: 'robot' }, valid: false },
+    { name: 'importance above 1', input: { content: 'x', importance: 1.5 }, valid: false },
+    { name: 'unknown decay_function', input: { content: 'x', decay_function: 'cubic' }, valid: false },
+    { name: 'decay_rate_per_day of 0', input: { content: 'x', decay_function: 'exponential', decay_rate_per_day: 0 }, valid: false },
+    { name: 'decay_function none', input: { content: 'x', decay_function: 'none' }, valid: true },
+    {
+      name: 'removed conversation_id, source_type and decay_factor are stripped',
+      input: {
+        content: 'x',
+        conversation_id: 'c',
+        source_type: 'api',
+        decay_factor: 1,
+      },
+      valid: true,
+      absentKeys: ['conversation_id', 'source_type', 'decay_factor'],
+    },
+  ];
+
+  it.each(addSchemaCases)('AddMemoryInput schema: $name', ({ input, valid, absentKeys }) => {
+    const parsed = AddMemoryInput.safeParse(input);
+    expect(parsed.success).toBe(valid);
+    if (parsed.success) {
+      for (const key of absentKeys ?? []) {
+        expect(parsed.data).not.toHaveProperty(key);
+      }
+    }
   });
 
   it('returns isError with retry-after on SmriteaTooManyRequestsError', async () => {
-    mockClient.add.mockRejectedValue(
+    mockClient.addConversation.mockRejectedValue(
       new SmriteaTooManyRequestsError('too fast', 429, 5),
     );
 
     const result = await handleAddMemory(
       mockClient as any,
       { content: 'test' },
-      makeConfig(),
+      makeConfig(identity),
     );
 
     expect(result.isError).toBe(true);
@@ -186,12 +332,12 @@ describe('handleAddMemory', () => {
   });
 
   it('returns isError on generic error', async () => {
-    mockClient.add.mockRejectedValue(new Error('network failure'));
+    mockClient.addConversation.mockRejectedValue(new Error('network failure'));
 
     const result = await handleAddMemory(
       mockClient as any,
       { content: 'test' },
-      makeConfig(),
+      makeConfig(identity),
     );
 
     expect(result.isError).toBe(true);
@@ -212,11 +358,7 @@ describe('handleSearchMemories', () => {
   it('returns "No memories found." for empty results', async () => {
     mockClient.search.mockResolvedValue([]);
 
-    const result = await handleSearchMemories(
-      mockClient as any,
-      { query: 'anything' },
-      makeConfig(),
-    );
+    const result = await handleSearchMemories(mockClient as any, { query: 'anything' });
 
     expect(result.isError).toBeUndefined();
     expect(result.content[0].text).toBe('No memories found.');
@@ -228,11 +370,7 @@ describe('handleSearchMemories', () => {
       { score: 0.80, memory: { id: 'mem_2', content: 'somewhat' } },
     ]);
 
-    const result = await handleSearchMemories(
-      mockClient as any,
-      { query: 'test query' },
-      makeConfig(),
-    );
+    const result = await handleSearchMemories(mockClient as any, { query: 'test query' });
 
     expect(result.isError).toBeUndefined();
     const parsed = JSON.parse(result.content[0].text);
@@ -242,26 +380,48 @@ describe('handleSearchMemories', () => {
     expect(parsed[1].score).toBe(0.80);
   });
 
-  it('sends no speakerActorId and no actor filter when no actor is given', async () => {
+  const speakerCases: { name: string; input: SearchMemoriesInput; wantSpeaker: string | undefined }[] = [
+    { name: 'no actor sends no speakerActorId (never defaults to the configured identity)', input: { query: 'q' }, wantSpeaker: undefined },
+    { name: 'blank actor_id sends no speakerActorId', input: { query: 'q', actor_id: '  ' }, wantSpeaker: undefined },
+    { name: 'actor_id is the speakerActorId', input: { query: 'q', actor_id: 'bob' }, wantSpeaker: 'bob' },
+    { name: 'actor_name is slugified into the speakerActorId', input: { query: 'q', actor_name: 'Harry Potter' }, wantSpeaker: 'harry-potter' },
+    { name: 'actor_id wins over actor_name', input: { query: 'q', actor_id: 'bob', actor_name: 'Harry Potter' }, wantSpeaker: 'bob' },
+  ];
+
+  it.each(speakerCases)('speaker: $name', async ({ input, wantSpeaker }) => {
     mockClient.search.mockResolvedValue([]);
 
-    await handleSearchMemories(mockClient as any, { query: 'q' });
+    await handleSearchMemories(mockClient as any, input);
 
-    const [, opts] = mockClient.search.mock.calls[0];
-    // Search must never default to the configured identity — no forced scoping.
-    expect(opts.speakerActorId).toBeUndefined();
-    expect(opts.scope.actorId).toBeUndefined();
-    expect(opts.scope.actorType).toBeUndefined();
+    const [query, opts] = mockClient.search.mock.calls[0];
+    expect(query).toBe(input.query);
+    expect(opts.speakerActorId).toBe(wantSpeaker);
+    // The speaker is never a filter: scope holds only the document filters.
+    expect(Object.keys(opts.scope).sort()).toEqual(['documentId', 'sourceType']);
   });
 
-  it('passes actor_id as speakerActorId, never as a scope filter', async () => {
+  const scopeCases: {
+    name: string;
+    input: SearchMemoriesInput;
+    want: { documentId: string | undefined; sourceType: string | undefined };
+  }[] = [
+    { name: 'omitted filters are not sent', input: { query: 'q' }, want: { documentId: undefined, sourceType: undefined } },
+    { name: 'null filters are not sent', input: { query: 'q', document_id: null, source_type: null }, want: { documentId: undefined, sourceType: undefined } },
+    { name: 'blank document_id is not sent', input: { query: 'q', document_id: '  ' }, want: { documentId: undefined, sourceType: undefined } },
+    { name: 'document_id is passed as documentId', input: { query: 'q', document_id: 'doc_1' }, want: { documentId: 'doc_1', sourceType: undefined } },
+    { name: 'source_type conversation', input: { query: 'q', source_type: 'conversation' }, want: { documentId: undefined, sourceType: 'conversation' } },
+    { name: 'source_type document', input: { query: 'q', source_type: 'document' }, want: { documentId: undefined, sourceType: 'document' } },
+    { name: 'source_type api', input: { query: 'q', source_type: 'api' }, want: { documentId: undefined, sourceType: 'api' } },
+    { name: 'both filters together', input: { query: 'q', document_id: 'doc_1', source_type: 'document' }, want: { documentId: 'doc_1', sourceType: 'document' } },
+  ];
+
+  it.each(scopeCases)('scope: $name', async ({ input, want }) => {
     mockClient.search.mockResolvedValue([]);
 
-    await handleSearchMemories(mockClient as any, { query: 'q', actor_id: 'bob' });
+    await handleSearchMemories(mockClient as any, input);
 
     const [, opts] = mockClient.search.mock.calls[0];
-    expect(opts.speakerActorId).toBe('bob');
-    expect(opts.scope.actorId).toBeUndefined();
+    expect(opts.scope).toStrictEqual(want);
   });
 
   it('does not inject a project_name metadata filter', async () => {
@@ -276,52 +436,43 @@ describe('handleSearchMemories', () => {
   it('returns isError on failure', async () => {
     mockClient.search.mockRejectedValue(new SmriteaError('forbidden', 403));
 
-    const result = await handleSearchMemories(
-      mockClient as any,
-      { query: 'test' },
-      makeConfig(),
-    );
+    const result = await handleSearchMemories(mockClient as any, { query: 'test' });
 
     expect(result.isError).toBe(true);
     expect(result.content[0].text).toContain('Server error');
   });
-
-  const participantCases: { name: string; participant_ids: string[] | null | undefined; want: string[] | undefined }[] = [
-    { name: 'omitted is not sent', participant_ids: undefined, want: undefined },
-    { name: 'null is not sent', participant_ids: null, want: undefined },
-    { name: 'empty list is passed through (the server treats it as unset)', participant_ids: [], want: [] },
-    { name: 'one ID is passed through', participant_ids: ['alice'], want: ['alice'] },
-    { name: 'two IDs are passed through', participant_ids: ['alice', 'bob'], want: ['alice', 'bob'] },
-    { name: 'duplicate IDs are passed through (the server drops duplicates)', participant_ids: ['alice', 'alice'], want: ['alice', 'alice'] },
-  ];
-
-  it.each(participantCases)('participant_ids: $name', async ({ participant_ids, want }) => {
-    mockClient.search.mockResolvedValue([]);
-
-    await handleSearchMemories(mockClient as any, { query: 'q', participant_ids });
-
-    const [, opts] = mockClient.search.mock.calls[0];
-    expect(opts.scope.participantIds).toEqual(want);
-  });
 });
 
 // ---------------------------------------------------------------------------
-// SearchMemoriesInput participant_ids schema
+// SearchMemoriesInput schema
 // ---------------------------------------------------------------------------
-describe('SearchMemoriesInput participant_ids', () => {
-  const schemaCases: { name: string; participant_ids: unknown; valid: boolean }[] = [
-    { name: 'omitted', participant_ids: undefined, valid: true },
-    { name: 'null', participant_ids: null, valid: true },
-    { name: 'empty list', participant_ids: [], valid: true },
-    { name: 'one ID', participant_ids: ['alice'], valid: true },
-    { name: 'two IDs', participant_ids: ['alice', 'bob'], valid: true },
-    { name: 'not a list', participant_ids: 'alice', valid: false },
-    { name: 'list of numbers', participant_ids: [1, 2], valid: false },
+describe('SearchMemoriesInput', () => {
+  const removedKeys = ['actor_type', 'conversation_id', 'participant_ids'];
+  const schemaCases: { name: string; input: Record<string, unknown>; valid: boolean; keptKeys?: string[]; absentKeys?: string[] }[] = [
+    { name: 'query only', input: { query: 'q' }, valid: true },
+    { name: 'empty query', input: { query: '' }, valid: false },
+    { name: 'document_id and source_type', input: { query: 'q', document_id: 'd', source_type: 'document' }, valid: true, keptKeys: ['document_id', 'source_type'] },
+    { name: 'unknown source_type', input: { query: 'q', source_type: 'email' }, valid: false },
+    { name: 'speaker fields actor_id and actor_name are kept', input: { query: 'q', actor_id: 'a', actor_name: 'A' }, valid: true, keptKeys: ['actor_id', 'actor_name'] },
+    {
+      name: 'removed actor_type, conversation_id and participant_ids are stripped',
+      input: { query: 'q', actor_type: 'user', conversation_id: 'c', participant_ids: ['a'] },
+      valid: true,
+      absentKeys: removedKeys,
+    },
   ];
 
-  it.each(schemaCases)('$name -> valid=$valid', ({ participant_ids, valid }) => {
-    const parsed = SearchMemoriesInput.safeParse({ query: 'q', participant_ids });
+  it.each(schemaCases)('$name -> valid=$valid', ({ input, valid, keptKeys, absentKeys }) => {
+    const parsed = SearchMemoriesInput.safeParse(input);
     expect(parsed.success).toBe(valid);
+    if (parsed.success) {
+      for (const key of keptKeys ?? []) {
+        expect(parsed.data).toHaveProperty(key);
+      }
+      for (const key of absentKeys ?? []) {
+        expect(parsed.data).not.toHaveProperty(key);
+      }
+    }
   });
 });
 
