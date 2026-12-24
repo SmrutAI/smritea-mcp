@@ -120,23 +120,6 @@ describe('handleAddMemory', () => {
 
   const identity: Partial<ResolvedConfig> = { firstPersonEmail: 'alice@example.com', actorName: 'Alice' };
 
-  it('returns formatted memory on success', async () => {
-    const memoryPayload = { id: 'mem_1', content: 'test memory' };
-    mockClient.addConversation.mockResolvedValue(memoryPayload);
-
-    const result = await handleAddMemory(
-      mockClient as any,
-      { content: 'test memory' },
-      makeConfig(identity),
-    );
-
-    expect(result.isError).toBeUndefined();
-    expect(result.content).toHaveLength(1);
-    const parsed = JSON.parse(result.content[0].text);
-    expect(parsed.id).toBe('mem_1');
-    expect(parsed.content).toBe('test memory');
-  });
-
   // Expected message and options of the one client.addConversation call; every key is listed so
   // toStrictEqual also proves that no other key is sent.
   const wantMessage = (overrides: Record<string, unknown> = {}): Record<string, unknown> => ({
@@ -271,12 +254,34 @@ describe('handleAddMemory', () => {
     expect(mockClient.addConversation).not.toHaveBeenCalled();
   });
 
-  it('returns the conversation creation result as JSON', async () => {
-    mockClient.addConversation.mockResolvedValue({ memories: [{ id: 'mem_9' }], factsExtracted: 1 });
+  const handleCases: { name: string; status: string }[] = [
+    { name: 'queued handle', status: 'queued' },
+    { name: 'processing handle', status: 'processing' },
+    { name: 'completed handle', status: 'completed' },
+    { name: 'failed handle', status: 'failed' },
+  ];
+
+  it.each(handleCases)('returns the job id and status, and no memories: $name', async ({ status }) => {
+    mockClient.addConversation.mockResolvedValue({ jobId: 'job_abc123', status });
 
     const result = await handleAddMemory(mockClient as any, { content: 'hello' }, makeConfig(identity));
 
-    expect(JSON.parse(result.content[0].text)).toEqual({ memories: [{ id: 'mem_9' }], factsExtracted: 1 });
+    expect(result.isError, 'a handle is a success result').toBeUndefined();
+    expect(result.content).toStrictEqual([
+      {
+        type: 'text',
+        text: `Ingestion job job_abc123 ${status}: memories are created asynchronously and are not returned by this call.`,
+      },
+    ]);
+  });
+
+  it('returns the formatted SDK error when the create call fails', async () => {
+    mockClient.addConversation.mockRejectedValue(new SmriteaTooManyRequestsError('slow down', 429, 3));
+
+    const result = await handleAddMemory(mockClient as any, { content: 'hello' }, makeConfig(identity));
+
+    expect(result.isError, 'an SDK error is an error result').toBe(true);
+    expect(result.content[0].text).toBe('Rate limit exceeded. (retry after 3s) Wait a moment and try again.');
   });
 
   const addSchemaCases: { name: string; input: Record<string, unknown>; valid: boolean; absentKeys?: string[] }[] = [

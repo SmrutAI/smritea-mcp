@@ -1,5 +1,5 @@
 import { SmriteaClient, SmriteaError, SmriteaTooManyRequestsError, SmriteaUnauthorizedError, SmriteaPaymentRequiredError, SmriteaBadRequestError, SmriteaNotFoundError } from 'smritea-sdk';
-import type { Decay, Memory, SearchResult } from 'smritea-sdk';
+import type { Decay, IngestionJobHandle, Memory, SearchResult } from 'smritea-sdk';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import type { AddMemoryInput, SearchMemoriesInput, GetMemoryInput, DeleteMemoryInput } from '../types.js';
 import type { ResolvedConfig } from '../config.js';
@@ -57,6 +57,11 @@ function resolveSpeakerActorId(
 
 export function formatMemory(memory: Memory): string {
   return JSON.stringify(memory, null, 2);
+}
+
+/** Formats the handle of an accepted create call; the call returns no memories, only the job. */
+export function formatIngestionHandle(handle: IngestionJobHandle): string {
+  return `Ingestion job ${handle.jobId} ${handle.status}: memories are created asynchronously and are not returned by this call.`;
 }
 
 export function formatSearchResult(result: SearchResult): string {
@@ -194,7 +199,7 @@ export async function handleAddMemory(
       relativeStanding: importance !== undefined || decay !== undefined ? { importance, decay } : undefined,
     });
     return {
-      content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
+      content: [{ type: 'text', text: formatIngestionHandle(result) }],
     };
   } catch (err) {
     return { isError: true, content: [{ type: 'text', text: formatError(err) }] };

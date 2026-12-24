@@ -140,7 +140,8 @@ export function createMcpServer(): McpServer {
 
   server.tool(
     'add_memory',
-    'Store a memory in smritea. Call this whenever the user shares a preference, decision, fact ' +
+    'Queue a memory for storage in smritea. The call returns an ingestion job id and status; memories are ' +
+    'created asynchronously and are not returned, so they may not be searchable yet. Call this whenever the user shares a preference, decision, fact ' +
     'about themselves, or anything they would want recalled in a future conversation. Do not wait ' +
     'to be asked — if the user says "I prefer X", "my X is Y", "remember that", or "don\'t forget", ' +
     'call this immediately.' +
