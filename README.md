@@ -210,6 +210,11 @@ lowercase hyphenated slug of the name, such as `harry-potter`. The same name giv
 
 Your configured project name is added to `metadata` as `project_name`.
 
+**Result.** The tool returns a job handle at once: the job id and its status. Memories are created
+asynchronously and are not part of the result. Search for them later with `search_memories`.
+
+A Quick app returns Chunk ids, not memory ids. Do not pass them to `get_memory` or `delete_memory`.
+
 A fraction of a second in `event_occurred_at` is truncated. Any other form returns `INVALID_INSTANT`.
 
 **Decay parameters.** Each decay function takes exactly one parameter. Set it with its function.

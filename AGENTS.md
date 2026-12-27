@@ -36,6 +36,9 @@ The server starts without requiring app selection. `modules/typescript/smritea-m
 
 Each memory tool call creates a new `smritea-sdk` client. The server caches no client. Only the trace ID is fixed per process, in `modules/typescript/smritea-mcp/src/server.ts#MCP_TRACE_ID`.
 
+`add_memory` calls `addConversation` once and returns the job handle (job id, status) at once. It never polls or waits.
+The caller searches later. Do not reintroduce a bounded wait or any `getIngestionJob` read.
+
 Every tool call reads config and auth fresh from disk. `modules/typescript/smritea-mcp/src/config.ts#loadConfig` reads `settings.json` and `auth.json`. `modules/typescript/smritea-mcp/src/auth.ts#refreshIfNeeded` reads `auth.json` again. Login, token refresh and app selection need no restart.
 
 ### Stdio logging rule

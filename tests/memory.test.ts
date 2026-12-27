@@ -254,27 +254,6 @@ describe('handleAddMemory', () => {
     expect(mockClient.addConversation).not.toHaveBeenCalled();
   });
 
-  const handleCases: { name: string; status: string }[] = [
-    { name: 'queued handle', status: 'queued' },
-    { name: 'processing handle', status: 'processing' },
-    { name: 'completed handle', status: 'completed' },
-    { name: 'failed handle', status: 'failed' },
-  ];
-
-  it.each(handleCases)('returns the job id and status, and no memories: $name', async ({ status }) => {
-    mockClient.addConversation.mockResolvedValue({ jobId: 'job_abc123', status });
-
-    const result = await handleAddMemory(mockClient as any, { content: 'hello' }, makeConfig(identity));
-
-    expect(result.isError, 'a handle is a success result').toBeUndefined();
-    expect(result.content).toStrictEqual([
-      {
-        type: 'text',
-        text: `Ingestion job job_abc123 ${status}: memories are created asynchronously and are not returned by this call.`,
-      },
-    ]);
-  });
-
   it('returns the formatted SDK error when the create call fails', async () => {
     mockClient.addConversation.mockRejectedValue(new SmriteaTooManyRequestsError('slow down', 429, 3));
 
@@ -347,6 +326,39 @@ describe('handleAddMemory', () => {
 
     expect(result.isError).toBe(true);
     expect(result.content[0].text).toContain('network failure');
+  });
+});
+
+// ---------------------------------------------------------------------------
+// handleAddMemory: returns the job handle at once, never polls
+// ---------------------------------------------------------------------------
+describe('handleAddMemory job handle', () => {
+  const identity: Partial<ResolvedConfig> = { firstPersonEmail: 'alice@example.com', actorName: 'Alice' };
+
+  const cases: { name: string; jobId: string; status: string }[] = [
+    { name: 'queued handle', jobId: 'job_abc123', status: 'queued' },
+    { name: 'processing handle', jobId: 'job_abc123', status: 'processing' },
+    { name: 'completed handle (duplicate create)', jobId: 'job_abc123', status: 'completed' },
+    { name: 'failed handle (duplicate create)', jobId: 'job_def456', status: 'failed' },
+  ];
+
+  it.each(cases)('$name', async ({ status, jobId }) => {
+    // Tests: handleAddMemory with an accepted create; expects the job id and status at once, one
+    // create call, and no read of the job (getIngestionJob) on the client.
+    const addConversation = vi.fn().mockResolvedValue({ jobId, status });
+    const getIngestionJob = vi.fn();
+
+    const result = await handleAddMemory({ addConversation, getIngestionJob } as any, { content: 'hello' }, makeConfig(identity));
+
+    expect(result.isError, 'a handle is a success result').toBeUndefined();
+    expect(result.content).toStrictEqual([
+      {
+        type: 'text',
+        text: `Ingestion job ${jobId} ${status}: memories are created asynchronously and are not returned by this call.`,
+      },
+    ]);
+    expect(addConversation, 'exactly one create call').toHaveBeenCalledTimes(1);
+    expect(getIngestionJob, 'add_memory never polls the job').not.toHaveBeenCalled();
   });
 });
 
